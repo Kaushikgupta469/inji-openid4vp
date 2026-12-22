@@ -226,6 +226,17 @@ class OpenID4VPExceptionsTest {
     }
 
     @Test
+    fun `PublicKeyResolutionFailed reports the supplied error code`() {
+        val exception = OpenID4VPExceptions.PublicKeyResolutionFailed(
+            "unresolved",
+            className,
+            OpenID4VPErrorCodes.INVALID_REQUEST_OBJECT
+        )
+
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST_OBJECT, exception.errorCode)
+    }
+
+    @Test
     fun `UnsupportedPublicKeyType names the supported type`() {
         val exception = OpenID4VPExceptions.UnsupportedPublicKeyType(className)
 

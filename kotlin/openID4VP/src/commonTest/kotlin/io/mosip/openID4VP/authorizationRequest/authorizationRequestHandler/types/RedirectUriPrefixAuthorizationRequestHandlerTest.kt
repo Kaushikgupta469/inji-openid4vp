@@ -81,7 +81,7 @@ class RedirectUriPrefixAuthorizationRequestHandlerTest {
                         mapOf(
                             "id" to "identity_credential",
                             "format" to "ldp_vc",
-                            "meta" to emptyMap<String, Any>(),
+                            "meta" to mapOf("type_values" to listOf(listOf("VerifiableCredential"))),
                             "require_cryptographic_holder_binding" to requireHolderBinding
                         )
                     )
@@ -234,17 +234,38 @@ class RedirectUriPrefixAuthorizationRequestHandlerTest {
     }
 
     @Test
-    fun `validateClientAuthenticity should throw exception when RESPONSE_URI is missing`() {
+    fun `validateClientAuthenticity should use client_id as response_uri when RESPONSE_URI is missing`() {
+        listOf("direct_post", "direct_post.jwt").forEach { responseMode ->
+            val modifiedParams = authorizationRequestParameters.toMutableMap()
+            modifiedParams[RESPONSE_MODE.value] = responseMode
+            modifiedParams.remove(RESPONSE_URI.value)
+
+            assertDoesNotThrow { createHandler(modifiedParams).validateClientAuthenticity() }
+            assertEquals(responseUrl, modifiedParams[RESPONSE_URI.value])
+        }
+    }
+
+    @Test
+    fun `authorization request should carry client_id as response_uri when RESPONSE_URI is missing`() {
         val modifiedParams = authorizationRequestParameters.toMutableMap()
         modifiedParams.remove(RESPONSE_URI.value)
-        val exception = assertFailsWith<OpenID4VPExceptions.MissingInput> {
+        val handler = createHandler(modifiedParams)
+
+        handler.validateClientAuthenticity()
+        assertDoesNotThrow { handler.prepareDispatchInfo() }
+        handler.validateAndParseRequestFields()
+
+        assertEquals(responseUrl, handler.createAuthorizationRequest().responseUri)
+    }
+
+    @Test
+    fun `validateClientAuthenticity should throw exception when RESPONSE_URI is empty`() {
+        val modifiedParams = authorizationRequestParameters.toMutableMap()
+        modifiedParams[RESPONSE_URI.value] = ""
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidInput> {
             createHandler(modifiedParams).validateClientAuthenticity()
         }
-        assertOpenId4VPException(
-            exception,
-            "Missing Input: response_uri param is required",
-            "invalid_request"
-        )
+        assertTrue(exception.message?.contains("response_uri") == true)
     }
 
     @Test
@@ -261,75 +282,94 @@ class RedirectUriPrefixAuthorizationRequestHandlerTest {
         )
     }
 
-  @Test
-fun `validateClientAuthenticity should succeed with IAR and IAE response modes`() {
-    listOf(
-        "iar-post",
-        "iar-post.jwt",
-        "iae_post",
-        "iae_post.jwt"
-    ).forEach { responseMode ->
-        val modifiedParams = authorizationRequestParameters.toMutableMap()
-        modifiedParams[RESPONSE_MODE.value] = responseMode
+    @Test
+    fun `validateClientAuthenticity should succeed with IAR and IAE response modes`() {
+        listOf(
+            "iar-post",
+            "iar-post.jwt",
+            "iae_post",
+            "iae_post.jwt"
+        ).forEach { responseMode ->
+            val modifiedParams = authorizationRequestParameters.toMutableMap()
+            modifiedParams[RESPONSE_MODE.value] = responseMode
 
-        assertDoesNotThrow {
-            createHandler(modifiedParams).validateClientAuthenticity()
+            assertDoesNotThrow {
+                createHandler(modifiedParams).validateClientAuthenticity()
+            }
         }
     }
-}
- @Test
-fun `validateAndParseRequestFields should succeed with IAR and IAE response modes when redirect_uri is present`() {
-    listOf(
-        "iar-post",
-        "iar-post.jwt",
-        "iae_post",
-        "iae_post.jwt"
-    ).forEach { responseMode ->
-        val modifiedParams = authorizationRequestParameters.toMutableMap()
-        modifiedParams[RESPONSE_MODE.value] = responseMode
-        modifiedParams[REDIRECT_URI.value] = "https://example.com/redirect"
-
-        assertDoesNotThrow {
-            createHandler(modifiedParams).validateAndParseRequestFields()
-        }
-    }
-}
 
     @Test
-fun `validateAndParseRequestFields should succeed with IAR and IAE response modes when response_uri is missing`() {
-    listOf(
-        "iar-post",
-        "iar-post.jwt",
-        "iae_post",
-        "iae_post.jwt"
-    ).forEach { responseMode ->
-        val modifiedParams = authorizationRequestParameters.toMutableMap()
-        modifiedParams[RESPONSE_MODE.value] = responseMode
-        modifiedParams.remove(RESPONSE_URI.value)
+    fun `validateAndParseRequestFields should succeed with IAR and IAE response modes when redirect_uri is present`() {
+        listOf(
+            "iar-post",
+            "iar-post.jwt",
+            "iae_post",
+            "iae_post.jwt"
+        ).forEach { responseMode ->
+            val modifiedParams = authorizationRequestParameters.toMutableMap()
+            modifiedParams[RESPONSE_MODE.value] = responseMode
+            modifiedParams[REDIRECT_URI.value] = "https://example.com/redirect"
 
-        assertDoesNotThrow {
-            createHandler(modifiedParams).validateAndParseRequestFields()
+            assertDoesNotThrow {
+                createHandler(modifiedParams).validateAndParseRequestFields()
+            }
         }
     }
-}
 
-  @Test
-fun `validateAndParseRequestFields should succeed with IAR and IAE response modes when response_uri doesn't match client_id`() {
-    listOf(
-        "iar-post",
-        "iar-post.jwt",
-        "iae_post",
-        "iae_post.jwt"
-    ).forEach { responseMode ->
-        val modifiedParams = authorizationRequestParameters.toMutableMap()
-        modifiedParams[RESPONSE_MODE.value] = responseMode
-        modifiedParams[RESPONSE_URI.value] = "https://different-domain.com/response"
 
-        assertDoesNotThrow {
-            createHandler(modifiedParams).validateAndParseRequestFields()
+    @Test
+    fun `validateAndParseRequestFields should succeed with IAR and IAE response modes when response_uri is missing`() {
+        listOf(
+            "iar-post",
+            "iar-post.jwt",
+            "iae_post",
+            "iae_post.jwt"
+        ).forEach { responseMode ->
+            val modifiedParams = authorizationRequestParameters.toMutableMap()
+            modifiedParams[RESPONSE_MODE.value] = responseMode
+            modifiedParams.remove(RESPONSE_URI.value)
+
+            assertDoesNotThrow {
+                createHandler(modifiedParams).validateAndParseRequestFields()
+            }
         }
     }
-}
+
+    @Test
+    fun `validateAndParseRequestFields should succeed with IAR and IAE response modes when response_uri doesn't match client_id`() {
+        listOf(
+            "iar-post",
+            "iar-post.jwt",
+            "iae_post",
+            "iae_post.jwt"
+        ).forEach { responseMode ->
+            val modifiedParams = authorizationRequestParameters.toMutableMap()
+            modifiedParams[RESPONSE_MODE.value] = responseMode
+            modifiedParams[RESPONSE_URI.value] = "https://different-domain.com/response"
+
+            assertDoesNotThrow {
+                createHandler(modifiedParams).validateAndParseRequestFields()
+            }
+        }
+    }
+
+    @Test
+    fun `should reject a client_id with no value after the redirect_uri prefix`() {
+        listOf("direct_post", "iar-post").forEach { responseMode ->
+            val params = authorizationRequestParameters.toMutableMap()
+            params[CLIENT_ID.value] = "redirect_uri:"
+            params[RESPONSE_MODE.value] = responseMode
+
+            val exception = assertFailsWith<OpenID4VPExceptions.InvalidData>(responseMode) { createHandler(params).handle() }
+
+            assertOpenId4VPException(
+                exception,
+                "client_id must be redirect_uri:<redirect URI of the Verifier>",
+                "invalid_request"
+            )
+        }
+    }
 
     @Test
     fun `validateClientAuthenticity rejects an unsupported response mode`() {

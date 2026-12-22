@@ -42,6 +42,15 @@ class RedirectUriPrefixAuthorizationRequestHandler(
 
     private val logger = Logger.getLogger(className)
 
+    override fun validateClientId() {
+        if (clientId.removePrefix("${ClientIdPrefix.REDIRECT_URI.value}:").isEmpty()) {
+            throw OpenID4VPExceptions.InvalidData(
+                "client_id must be ${ClientIdPrefix.REDIRECT_URI.value}:<redirect URI of the Verifier>",
+                className
+            )
+        }
+    }
+
     override fun isSignedRequestSupported(): Boolean {
         return false
     }
@@ -54,7 +63,7 @@ class RedirectUriPrefixAuthorizationRequestHandler(
         return ClientIdPrefix.REDIRECT_URI.value
     }
 
-    override fun extractPublicKey(algorithm: SignatureAlgorithm, kid: String?): PublicKey {
+    override fun extractPublicKey(algorithm: SignatureAlgorithm, jwsHeader: Map<String, Any>): PublicKey {
         throw UnsupportedOperationException("Public key extraction is not supported for redirect_uri client_id_prefix")
     }
 
@@ -80,11 +89,15 @@ class RedirectUriPrefixAuthorizationRequestHandler(
         }
     }
 
-    private fun validateResponseUriMatchesClientId(authRequestParam: Map<String, Any>) {
+    private fun validateResponseUriMatchesClientId(authRequestParam: MutableMap<String, Any>) {
         val responseUri = getStringValue(authRequestParam, RESPONSE_URI.value)
 
-        validate(RESPONSE_URI.value, responseUri, className)
+        if (responseUri == null) {
+            authRequestParam[RESPONSE_URI.value] = extractClientIdPartOnly(authRequestParam)
+            return
+        }
 
+        validate(RESPONSE_URI.value, responseUri, className)
         if (authRequestParam[RESPONSE_URI.value] != extractClientIdPartOnly(authRequestParam))
             throw OpenID4VPExceptions.InvalidData(
                 "${RESPONSE_URI.value} should be equal to client_id for given client_id_prefix",

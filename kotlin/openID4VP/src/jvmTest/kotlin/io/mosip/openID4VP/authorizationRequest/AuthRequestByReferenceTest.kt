@@ -19,6 +19,7 @@ import io.mosip.openID4VP.constants.ClientIdPrefix.DECENTRALIZED_IDENTIFIER
 import io.mosip.openID4VP.constants.ClientIdPrefix.PRE_REGISTERED
 import io.mosip.openID4VP.constants.HttpMethod
 import io.mosip.openID4VP.constants.HttpMethod.GET
+import io.mosip.openID4VP.constants.SignatureAlgorithm
 import io.mosip.openID4VP.exceptions.OpenID4VPExceptions
 import io.mosip.openID4VP.exceptions.OpenID4VPExceptions.InvalidData
 import io.mosip.openID4VP.exceptions.OpenID4VPExceptions.MismatchingClientIDInRequest
@@ -436,7 +437,7 @@ class AuthRequestByReferenceTest {
 
         mockkObject(JWSHandler)
         every {
-            JWSHandler.verify(any(), any())
+            JWSHandler.verify(any(), any(), any())
         } throws RuntimeException("Invalid signature")
 
         val encodedAuthorizationRequest = createUrlEncodedData(
@@ -514,14 +515,14 @@ class AuthRequestByReferenceTest {
             DECENTRALIZED_IDENTIFIER
         )
 
-        val exception = assertFailsWith<OpenID4VPExceptions.VerificationFailure> {
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
             openID4VP.authenticateVerifier(
                 encodedAuthorizationRequest
             )
         }
 
         assertEquals(
-            "Request URI response validation failed No enum constant io.mosip.openID4VP.constants.SignatureAlgorithm.HS256",
+            "Request URI response validation failed - request_object_signing_alg is not supported by wallet",
             exception.message
         )
     }
@@ -775,7 +776,14 @@ class AuthRequestByReferenceTest {
     @Test
     fun `should throw when alg is not-supported in wallet metadata`() {
 
-        openID4VP = OpenID4VP("test-OpenID4VP", WalletConfig(trustedVerifiers = trustedVerifiers))
+        // ES256 is a library default now, so restrict the wallet to EdDSA to make it unsupported
+        openID4VP = OpenID4VP(
+            "test-OpenID4VP",
+            WalletConfig(
+                trustedVerifiers = trustedVerifiers,
+                requestObjectSigningAlgValuesSupported = listOf(SignatureAlgorithm.EdDSA)
+            )
+        )
         val jwtHeader = buildJsonObject {
             put("typ", "oauth-authz-req+jwt")
             put("alg", "ES256")

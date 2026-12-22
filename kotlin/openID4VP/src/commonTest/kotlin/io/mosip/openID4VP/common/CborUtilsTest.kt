@@ -25,6 +25,17 @@ class CborUtilsTest {
     }
 
     @Test
+    fun `taggedCbor24 wraps already encoded bytes exactly as given`() {
+        // an array of 3 with its count in the long form (98 03), which re-encoding would shorten to 83
+        val encoded = byteArrayOf(0x98.toByte(), 0x03, 0xF6.toByte(), 0xF6.toByte(), 0xF6.toByte())
+
+        val tagged = taggedCbor24(encoded)
+
+        // tag 24, then a byte string of length 5, then the bytes unchanged
+        assertContentEquals(byteArrayOf(0xD8.toByte(), 0x18, 0x45) + encoded, tagged)
+    }
+
+    @Test
     fun `encodeCbor and decodeCbor should be inverse operations`() {
         val testString = UnicodeString("test")
         val encoded = encodeCbor(testString)
@@ -224,15 +235,15 @@ class CborUtilsTest {
     fun `encodeWithCborTag24 should encode data with CBOR tag 24`() {
         val input = UnicodeString("test")
         val result = taggedCbor24(input)
-        
+
         // Verify result is not empty
         assertTrue(result.isNotEmpty())
-        
+
         // Decode and verify tag 24 is present
         val decoded = decodeCbor(result)
         assertTrue(decoded is ByteString)
         assertEquals(24L, decoded.tag?.value)
-        
+
         // Verify the inner content is correct
         val innerBytes = (decoded as ByteString).bytes
         val innerDecoded = decodeCbor(innerBytes)

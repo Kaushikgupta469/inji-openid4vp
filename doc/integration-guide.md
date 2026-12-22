@@ -216,14 +216,16 @@ val openID4VP = OpenID4VP(
 | Parameter                                   | Type                     | Default                                                    | Purpose                                                       |
 |---------------------------------------------|--------------------------|------------------------------------------------------------|---------------------------------------------------------------|
 | `vpFormatsSupported`                        | `Map<VPFormatType, VPFormatSupported>` | `mapOf(LDP_VC -> LdpVpFormatSupported(), MSO_MDOC -> MsoMdocVpFormatSupported(), DC_SD_JWT -> SdJwtVpFormatSupported())` | Verifiable Presentation formats your wallet supports          |
-| `clientIdPrefixesSupported`                 | `List<ClientIdPrefix>`       | `listOf(ClientIdPrefix.PRE_REGISTERED, ClientIdPrefix.REDIRECT_URI, ClientIdPrefix.DECENTRALIZED_IDENTIFIER)` | Client ID prefix types your wallet can authenticate           |
-| `requestObjectSigningAlgValuesSupported`    | `List<SignatureAlgorithm>?`  | `listOf(SignatureAlgorithm.ED_DSA)`                                         | Signature algorithms accepted when validating signed requests |
+| `clientIdPrefixesSupported`                 | `List<ClientIdPrefix>`       | `listOf(ClientIdPrefix.PRE_REGISTERED, ClientIdPrefix.REDIRECT_URI, ClientIdPrefix.DECENTRALIZED_IDENTIFIER, ClientIdPrefix.X509_HASH, ClientIdPrefix.X509_SAN_DNS)` | Client ID prefix types your wallet can authenticate (`PRE_REGISTERED`, `REDIRECT_URI`, `DECENTRALIZED_IDENTIFIER`, `X509_HASH`, `X509_SAN_DNS`) |
+| `requestObjectSigningAlgValuesSupported`    | `List<SignatureAlgorithm>?`  | `listOf(SignatureAlgorithm.EdDSA, SignatureAlgorithm.ES256)`                                      | Signature algorithms accepted when validating signed requests. Supported values are `EdDSA` (Ed25519 keys) and `ES256` (P-256 keys) |
 | `authorizationEncryptionAlgValuesSupported` | `List<EncryptionAlgorithm>?` | `listOf(EncryptionAlgorithm.ECDH_ES)`                                       | Supported key management algorithms for encryption            |
 | `authorizationEncryptionEncValuesSupported` | `List<EncryptionMethod>?`    | `listOf(EncryptionMethod.A256_GCM)`                                         | Supported content encryption methods                          |
 | `responseTypesSupported`                    | `List<ResponseType>`         | `listOf(ResponseType.VP_TOKEN)`                                             | OpenID4VP response types your wallet can generate             |
 | `isPresentationDefinitionUriSupported`      | `Boolean`                   | `true`                                                     | Whether wallet can resolve presentation definitions from URIs |
 | `trustedVerifiers`                          | `List<Verifier>`             | `emptyList()`                                              | Pre-configured trusted verifiers                              |
 | `validateTrustedVerifier`                   | `Boolean`                   | `true`                                                     | Whether to validate pre-registered verifiers                  |
+| `verifierTrustAnchors`                      | `List<String>`               | `emptyList()`                                              | CA certificates, each the standard base64 DER encoding used in `x5c`, that the certificate chain of an `x509_hash` Verifier must validate to. With none configured, `x509_hash` requests are rejected |
+| `skipResponseUriHostMatch`                  | `Boolean`                   | `false`                                                    | Dev/test only. When `true`, an `x509_san_dns` request is accepted even if the `response_uri` host differs from the `client_id` DNS name (a warning is logged). The HTTPS check and the certificate checks still apply. Keep `false` in production |
 
 ### Configuring Trusted Verifiers
 
@@ -337,6 +339,7 @@ This method:
 **Client validation:**
 - For `pre-registered` clients: validates against `WalletConfig.trustedVerifiers`
 - Can be disabled by setting `WalletConfig.validateTrustedVerifier` to `false` in wallet config
+- For `x509_hash` clients: the `x5c` certificate chain must validate to one of `WalletConfig.verifierTrustAnchors` (signatures, validity periods and CA constraints). `validateTrustedVerifier` does not turn this off
 
 ```kotlin
 val authorizationRequest: AuthorizationRequest = openID4VP.authenticateVerifier(

@@ -76,6 +76,7 @@ class DCQLQueryTest {
                   "id": "cred1",
                   "format": "vc+sd-jwt",
                   "meta": {
+                    "vct_values": ["EmployeeCardCredential"],
                     "priority": 2,
                     "holder_binding_required": true,
                     "labels": ["alpha", "beta"]
@@ -115,6 +116,7 @@ class DCQLQueryTest {
                 CredentialQuery(
                     id = "cred1",
                     format = "vc+sd-jwt",
+                    meta = sdJwtMeta,
                     claims = listOf(
                         ClaimsQuery(
                             id = "name",
@@ -129,7 +131,7 @@ class DCQLQueryTest {
         val json = Json.encodeToString(DCQLQuerySerializer, query)
 
         assertTrue(json.contains("\"claim_sets\""))
-        assertTrue(json.contains("\"meta\":{}"))
+        assertTrue(json.contains("\"meta\":{\"vct_values\":[\"EmployeeCardCredential\"]}"))
         assertFalse(json.contains("\"multiple\""))
         assertFalse(json.contains("\"require_cryptographic_holder_binding\""))
     }
@@ -141,7 +143,7 @@ class DCQLQueryTest {
                 CredentialQuery(
                     id = "cred1",
                     format = "vc+sd-jwt",
-                    meta = mapOf("nested" to mapOf(1 to "value"))
+                    meta = sdJwtMeta + mapOf("nested" to mapOf(1 to "value"))
                 )
             )
         )
@@ -161,6 +163,7 @@ class DCQLQueryTest {
                 CredentialQuery(
                     id = "employee-card",
                     format = "vc+sd-jwt",
+                    meta = sdJwtMeta,
                     claims = listOf(ClaimsQuery(path = listOf("given_name")))
                 )
             )
@@ -175,8 +178,13 @@ class DCQLQueryTest {
     fun `should create valid query with multiple credential queries`() {
         val query = DCQLQuery(
             credentials = listOf(
-                CredentialQuery(id = "sdjwt", format = "vc+sd-jwt"),
-                CredentialQuery(id = "mdoc", format = "mso_mdoc", multiple = true)
+                CredentialQuery(id = "sdjwt", format = "vc+sd-jwt", meta = sdJwtMeta),
+                CredentialQuery(
+                    id = "mdoc",
+                    format = "mso_mdoc",
+                    multiple = true,
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL")
+                )
             )
         )
 
@@ -188,8 +196,12 @@ class DCQLQueryTest {
     fun `should create valid query with credential sets`() {
         val query = DCQLQuery(
             credentials = listOf(
-                CredentialQuery(id = "sdjwt", format = "vc+sd-jwt"),
-                CredentialQuery(id = "mdoc", format = "mso_mdoc")
+                CredentialQuery(id = "sdjwt", format = "vc+sd-jwt", meta = sdJwtMeta),
+                CredentialQuery(
+                    id = "mdoc",
+                    format = "mso_mdoc",
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL")
+                )
             ),
             credentialSets = listOf(
                 CredentialSetQuery(options = listOf(listOf("sdjwt"), listOf("mdoc")))
@@ -219,8 +231,12 @@ class DCQLQueryTest {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
             DCQLQuery(
                 credentials = listOf(
-                    CredentialQuery(id = "duplicate", format = "vc+sd-jwt"),
-                    CredentialQuery(id = "duplicate", format = "mso_mdoc")
+                    CredentialQuery(id = "duplicate", format = "vc+sd-jwt", meta = sdJwtMeta),
+                    CredentialQuery(
+                        id = "duplicate",
+                        format = "mso_mdoc",
+                        meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL")
+                    )
                 )
             )
         }
@@ -233,10 +249,119 @@ class DCQLQueryTest {
     }
 
     @Test
+    fun `should_throw_invalid_request_when_mdoc_doctype_value_is_missing`() {
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            CredentialQuery(id = "mdoc", format = "mso_mdoc", meta = mapOf("other" to "x")).validate()
+        }
+
+        assertOpenId4VPException(
+            exception,
+            "meta.doctype_value must be a non-empty string for an mso_mdoc Credential Query",
+            OpenID4VPErrorCodes.INVALID_REQUEST
+        )
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_mdoc_doctype_value_is_blank`() {
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            CredentialQuery(id = "mdoc", format = "mso_mdoc", meta = mapOf("doctype_value" to " ")).validate()
+        }
+
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_mdoc_doctype_value_is_not_a_string`() {
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            CredentialQuery(
+                id = "mdoc",
+                format = "mso_mdoc",
+                meta = mapOf("doctype_value" to listOf("org.iso.18013.5.1.mDL"))
+            ).validate()
+        }
+
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_sd_jwt_vct_values_is_missing`() {
+        listOf("vc+sd-jwt", "dc+sd-jwt").forEach { format ->
+            val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+                CredentialQuery(id = "sdjwt", format = format, meta = mapOf("other" to "x")).validate()
+            }
+
+            assertOpenId4VPException(
+                exception,
+                "meta.vct_values must be a non-empty array of non-empty strings for a $format Credential Query",
+                OpenID4VPErrorCodes.INVALID_REQUEST
+            )
+        }
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_sd_jwt_vct_values_is_invalid`() {
+        listOf<Any>(emptyList<String>(), listOf(" "), listOf(1), "employee").forEach { invalidValue ->
+            val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+                CredentialQuery(id = "sdjwt", format = "dc+sd-jwt", meta = mapOf("vct_values" to invalidValue)).validate()
+            }
+
+            assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
+        }
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_ldp_vc_type_values_is_missing`() {
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            CredentialQuery(id = "ldp", format = "ldp_vc", meta = mapOf("other" to "x")).validate()
+        }
+
+        assertOpenId4VPException(
+            exception,
+            "meta.type_values must be a non-empty array of non-empty string arrays for an ldp_vc Credential Query",
+            OpenID4VPErrorCodes.INVALID_REQUEST
+        )
+    }
+
+    @Test
+    fun `should_throw_invalid_request_when_ldp_vc_type_values_is_invalid`() {
+        listOf<Any>(
+            emptyList<Any>(),
+            listOf(emptyList<String>()),
+            listOf(listOf(" ")),
+            listOf("VerifiableCredential"),
+            "VerifiableCredential"
+        ).forEach { invalidValue ->
+            val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+                CredentialQuery(id = "ldp", format = "ldp_vc", meta = mapOf("type_values" to invalidValue)).validate()
+            }
+
+            assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST, exception.errorCode)
+        }
+    }
+
+    @Test
+    fun `should_accept_empty_meta_for_every_format_when_no_constraints_are_placed`() {
+        listOf("mso_mdoc", "vc+sd-jwt", "dc+sd-jwt", "ldp_vc").forEach { format ->
+            CredentialQuery(id = "any", format = format).validate()
+        }
+    }
+
+    @Test
+    fun `should_accept_valid_required_meta_for_every_format`() {
+        CredentialQuery(id = "a", format = "vc+sd-jwt", meta = mapOf("vct_values" to listOf("employee"))).validate()
+        CredentialQuery(id = "b", format = "dc+sd-jwt", meta = mapOf("vct_values" to listOf("employee"))).validate()
+        CredentialQuery(
+            id = "c",
+            format = "ldp_vc",
+            meta = mapOf("type_values" to listOf(listOf("VerifiableCredential", "IDCredential")))
+        ).validate()
+    }
+
+    @Test
     fun `should throw when credential set references unknown query id`() {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
             DCQLQuery(
-                credentials = listOf(CredentialQuery(id = "known", format = "vc+sd-jwt")),
+                credentials = listOf(CredentialQuery(id = "known", format = "vc+sd-jwt", meta = sdJwtMeta)),
                 credentialSets = listOf(CredentialSetQuery(options = listOf(listOf("unknown"))))
             )
         }
@@ -337,11 +462,12 @@ class DCQLQueryTest {
     }
 
     private val sdJwt = FormatType.VC_SD_JWT.value
+    private val sdJwtMeta = mapOf("vct_values" to listOf("EmployeeCardCredential"))
 
     @Test
     fun `rejects a credential query id with disallowed characters`() {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
-            DCQLQuery(credentials = listOf(CredentialQuery(id = "not valid!", format = sdJwt)))
+            DCQLQuery(credentials = listOf(CredentialQuery(id = "not valid!", format = sdJwt, meta = sdJwtMeta)))
         }
         assertEquals(
             "Credential Query id must consist of alphanumeric, underscore or hyphen characters",
@@ -352,7 +478,7 @@ class DCQLQueryTest {
     @Test
     fun `accepts credential query ids of alphanumerics underscores and hyphens`() {
         val query = DCQLQuery(
-            credentials = listOf(CredentialQuery(id = "employee_card-1", format = sdJwt))
+            credentials = listOf(CredentialQuery(id = "employee_card-1", format = sdJwt, meta = sdJwtMeta))
         )
 
         assertEquals("employee_card-1", query.credentials.single().id)
@@ -374,7 +500,7 @@ class DCQLQueryTest {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidInput> {
             DCQLQuery(
                 credentials = listOf(
-                    CredentialQuery(id = "card", format = sdJwt, claims = emptyList())
+                    CredentialQuery(id = "card", format = sdJwt, meta = sdJwtMeta, claims = emptyList())
                 )
             )
         }
@@ -392,6 +518,7 @@ class DCQLQueryTest {
                     CredentialQuery(
                         id = "card",
                         format = sdJwt,
+                        meta = sdJwtMeta,
                         claims = listOf(
                             ClaimsQuery(id = "name", path = listOf("given_name")),
                             ClaimsQuery(id = "name", path = listOf("family_name"))
@@ -408,7 +535,7 @@ class DCQLQueryTest {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
             DCQLQuery(
                 credentials = listOf(
-                    CredentialQuery(id = "card", format = sdJwt, claimSets = listOf(listOf("name")))
+                    CredentialQuery(id = "card", format = sdJwt, meta = sdJwtMeta, claimSets = listOf(listOf("name")))
                 )
             )
         }
@@ -423,6 +550,7 @@ class DCQLQueryTest {
                     CredentialQuery(
                         id = "card",
                         format = sdJwt,
+                        meta = sdJwtMeta,
                         claims = listOf(ClaimsQuery(id = "name", path = listOf("given_name"))),
                         claimSets = emptyList()
                     )
@@ -443,6 +571,7 @@ class DCQLQueryTest {
                     CredentialQuery(
                         id = "card",
                         format = sdJwt,
+                        meta = sdJwtMeta,
                         claims = listOf(ClaimsQuery(id = "name", path = listOf("given_name"))),
                         claimSets = listOf(emptyList())
                     )
@@ -463,6 +592,7 @@ class DCQLQueryTest {
                     CredentialQuery(
                         id = "card",
                         format = sdJwt,
+                        meta = sdJwtMeta,
                         claims = listOf(ClaimsQuery(id = "name", path = listOf("given_name"))),
                         claimSets = listOf(listOf("unknown"))
                     )
@@ -480,6 +610,7 @@ class DCQLQueryTest {
                     CredentialQuery(
                         id = "card",
                         format = sdJwt,
+                        meta = sdJwtMeta,
                         claims = listOf(ClaimsQuery(path = listOf("given_name"))),
                         claimSets = listOf(listOf("name"))
                     )
@@ -497,6 +628,7 @@ class DCQLQueryTest {
                     CredentialQuery(
                         id = "card",
                         format = sdJwt,
+                        meta = sdJwtMeta,
                         claims = listOf(ClaimsQuery(id = "bad id", path = listOf("given_name")))
                     )
                 )
@@ -516,6 +648,7 @@ class DCQLQueryTest {
                     CredentialQuery(
                         id = "card",
                         format = sdJwt,
+                        meta = sdJwtMeta,
                         claims = listOf(ClaimsQuery(path = listOf("given_name"), values = emptyList()))
                     )
                 )
@@ -531,7 +664,7 @@ class DCQLQueryTest {
     fun `rejects an empty credential_sets list`() {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidInput> {
             DCQLQuery(
-                credentials = listOf(CredentialQuery(id = "card", format = sdJwt)),
+                credentials = listOf(CredentialQuery(id = "card", format = sdJwt, meta = sdJwtMeta)),
                 credentialSets = emptyList()
             )
         }
@@ -607,7 +740,7 @@ class DCQLQueryTest {
     fun `requires credential_sets to be an array of objects`() {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidInput> {
             decode(
-                """{"credentials":[{"id":"c1","format":"vc+sd-jwt"}],"credential_sets":["nope"]}"""
+                """{"credentials":[{"id":"c1","format":"vc+sd-jwt","meta":{}}],"credential_sets":["nope"]}"""
             )
         }
         assertEquals(
@@ -681,7 +814,7 @@ class DCQLQueryTest {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidInput> {
             decode(
                 credential(
-                    """{"id":"c1","format":"vc+sd-jwt","claims":[{"id":"n","path":["a"]}],"claim_sets":[[7]]}"""
+                    """{"id":"c1","format":"vc+sd-jwt","meta":{},"claims":[{"id":"n","path":["a"]}],"claim_sets":[[7]]}"""
                 )
             )
         }
@@ -695,7 +828,7 @@ class DCQLQueryTest {
     fun `requires credential_set options to be arrays of strings`() {
         val exception = assertFailsWith<OpenID4VPExceptions.InvalidInput> {
             decode(
-                """{"credentials":[{"id":"c1","format":"vc+sd-jwt"}],"credential_sets":[{"options":[[7]]}]}"""
+                """{"credentials":[{"id":"c1","format":"vc+sd-jwt","meta":{}}],"credential_sets":[{"options":[[7]]}]}"""
             )
         }
         assertEquals(
@@ -706,11 +839,11 @@ class DCQLQueryTest {
 
     @Test
     fun `applies the documented defaults`() {
-        val query = decode(credential("""{"id":"c1","format":"vc+sd-jwt"}"""))
+        val query = decode(credential("""{"id":"c1","format":"vc+sd-jwt","meta":{"vct_values":["employee"]}}"""))
 
         val credential = query.credentials.single()
         assertEquals(false, credential.multiple)
-        assertEquals(emptyMap(), credential.meta)
+        assertEquals(mapOf("vct_values" to listOf("employee")), credential.meta)
         assertTrue(credential.requireCryptographicHolderBinding)
         assertNull(credential.claims)
         assertNull(credential.claimSets)
@@ -720,10 +853,38 @@ class DCQLQueryTest {
     @Test
     fun `honours an explicit require_cryptographic_holder_binding false`() {
         val query = decode(
-            credential("""{"id":"c1","format":"vc+sd-jwt","require_cryptographic_holder_binding":false}""")
+            credential(
+                """{"id":"c1","format":"vc+sd-jwt","meta":{"vct_values":["employee"]},"require_cryptographic_holder_binding":false}"""
+            )
         )
 
         assertEquals(false, query.credentials.single().requireCryptographicHolderBinding)
+    }
+
+    @Test
+    fun `decodes a query it serialized with a null meta key that belongs to another format`() {
+        val query = DCQLQuery(
+            listOf(
+                CredentialQuery(
+                    id = "mdl",
+                    format = "mso_mdoc",
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL", "vct_values" to null)
+                )
+            )
+        )
+
+        assertEquals(query, decode(Json.encodeToString(DCQLQuery.serializer(), query)))
+    }
+
+    @Test
+    fun `rejects a null value for the meta key its format requires`() {
+        listOf("mso_mdoc" to "doctype_value", "dc+sd-jwt" to "vct_values", "ldp_vc" to "type_values")
+            .forEach { (format, metaKey) ->
+                val exception = assertFailsWith<OpenID4VPExceptions.InvalidData>(format) {
+                    decode(credential("""{"id":"c1","format":"$format","meta":{"$metaKey":null}}"""))
+                }
+                assertTrue(exception.message.startsWith("meta.$metaKey must be a non-empty"), exception.message)
+            }
     }
 
     @Test
@@ -732,7 +893,7 @@ class DCQLQueryTest {
             credential(
                 """{"id":"c1","format":"vc+sd-jwt","meta":{
                   "text":"a","flag":true,"count":3,"big":9000000000,"ratio":1.5,
-                  "nothing":null,"list":["x",1],"nested":{"inner":"v"}
+                  "vct_values":["employee"],"nothing":null,"list":["x",1],"nested":{"inner":"v"}
                 }}"""
             )
         )
@@ -751,7 +912,7 @@ class DCQLQueryTest {
     fun `decodes claim values of every supported type`() {
         val query = decode(
             credential(
-                """{"id":"c1","format":"vc+sd-jwt","claims":[
+                """{"id":"c1","format":"vc+sd-jwt","meta":{"vct_values":["employee"]},"claims":[
                   {"path":["a"],"values":["text",7,true]}
                 ]}"""
             )
@@ -789,7 +950,7 @@ class DCQLQueryTest {
     fun `omits defaulted optional fields when encoding`() {
         val encoded = Json.encodeToString(
             DCQLQuerySerializer,
-            decode(credential("""{"id":"c1","format":"vc+sd-jwt"}"""))
+            decode(credential("""{"id":"c1","format":"vc+sd-jwt","meta":{"vct_values":["employee"]}}"""))
         )
 
         assertEquals(false, encoded.contains("multiple"))
@@ -801,7 +962,7 @@ class DCQLQueryTest {
     fun `rejects meta values that cannot be serialized`() {
         val query = DCQLQuery(
             credentials = listOf(
-                CredentialQuery(id = "c1", format = "vc+sd-jwt", meta = mapOf("bad" to Any()))
+                CredentialQuery(id = "c1", format = "vc+sd-jwt", meta = sdJwtMeta + mapOf("bad" to Any()))
             )
         )
 
@@ -815,7 +976,7 @@ class DCQLQueryTest {
     fun `rejects meta objects with non-string keys`() {
         val query = DCQLQuery(
             credentials = listOf(
-                CredentialQuery(id = "c1", format = "vc+sd-jwt", meta = mapOf("bad" to mapOf(1 to "v")))
+                CredentialQuery(id = "c1", format = "vc+sd-jwt", meta = sdJwtMeta + mapOf("bad" to mapOf(1 to "v")))
             )
         )
 
@@ -855,6 +1016,7 @@ class DCQLQueryTest {
                 {
                   "id": "cred1",
                   "format": "vc+sd-jwt",
+                  "meta": { "vct_values": ["employee"] },
                   "require_cryptographic_holder_binding": false
                 }
               ],

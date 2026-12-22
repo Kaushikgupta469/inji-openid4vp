@@ -2075,7 +2075,7 @@ class AuthorizationResponseHandlerTest {
                     CredentialQuery(
                         id = "query-sdjwt",
                         format = VC_SD_JWT.value,
-                        meta = emptyMap(),
+                        meta = mapOf("vct_values" to listOf("https://example.com/employee")),
                         requireCryptographicHolderBinding = false
                     )
                 )
@@ -2101,11 +2101,13 @@ class AuthorizationResponseHandlerTest {
                     CredentialQuery(
                         id = "query-sdjwt",
                         format = VC_SD_JWT.value,
+                        meta = mapOf("vct_values" to listOf("https://example.com/employee")),
                         requireCryptographicHolderBinding = false
                     ),
                     CredentialQuery(
                         id = "query-mdoc",
                         format = MSO_MDOC.value,
+                        meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL"),
                         requireCryptographicHolderBinding = false
                     )
                 )
@@ -2176,6 +2178,7 @@ class AuthorizationResponseHandlerTest {
                     CredentialQuery(
                         id = "query-sdjwt",
                         format = VC_SD_JWT.value,
+                        meta = mapOf("vct_values" to listOf("https://example.com/employee")),
                         multiple = true,
                         requireCryptographicHolderBinding = false
                     )
@@ -2249,6 +2252,7 @@ class AuthorizationResponseHandlerTest {
                     CredentialQuery(
                         id = "query-mdoc",
                         format = MSO_MDOC.value,
+                        meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL"),
                         requireCryptographicHolderBinding = false
                     )
                 )
@@ -2388,11 +2392,13 @@ class AuthorizationResponseHandlerTest {
                     CredentialQuery(
                         id = "query-sdjwt-1",
                         format = VC_SD_JWT.value,
+                        meta = mapOf("vct_values" to listOf("https://example.com/employee")),
                         requireCryptographicHolderBinding = false
                     ),
                     CredentialQuery(
                         id = "query-sdjwt-2",
                         format = VC_SD_JWT.value,
+                        meta = mapOf("vct_values" to listOf("https://example.com/employee")),
                         requireCryptographicHolderBinding = false
                     )
                 )
@@ -2557,6 +2563,7 @@ class AuthorizationResponseHandlerTest {
                     CredentialQuery(
                         id = "query-sdjwt",
                         format = VC_SD_JWT.value,
+                        meta = mapOf("vct_values" to listOf("https://example.com/employee")),
                         requireCryptographicHolderBinding = false
                     )
                 )

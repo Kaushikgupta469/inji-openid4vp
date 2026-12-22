@@ -175,7 +175,7 @@ sealed class OpenID4VPExceptions(
         OpenID4VPExceptions(INVALID_REQUEST, message, className)
 
     class PublicKeyResolutionFailed(message: String, className: String, code: String? = INVALID_REQUEST) :
-        OpenID4VPExceptions(INVALID_REQUEST, message, className)
+        OpenID4VPExceptions(code ?: INVALID_REQUEST, message, className)
 
     class InvalidSignature(message: String, className: String) :
         OpenID4VPExceptions(INVALID_REQUEST, message, className)
