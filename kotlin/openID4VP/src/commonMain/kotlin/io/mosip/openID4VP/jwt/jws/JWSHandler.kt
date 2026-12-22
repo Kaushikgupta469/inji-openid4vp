@@ -63,7 +63,19 @@ class JWSHandler {
 
         fun extractDataJsonFromJws(jws: String, part: JwsPart): MutableMap<String, Any> {
             val components = jws.split(".")
+            if (components.size != 3) {
+                throw OpenID4VPExceptions.InvalidData(
+                    "Invalid JWS: expected 3 parts but found ${components.size}",
+                    className
+                )
+            }
             val payload = components[part.number]
+            if (payload.isEmpty()) {
+                throw OpenID4VPExceptions.InvalidData(
+                    "Invalid JWS: ${part.name.lowercase()} part is missing",
+                    className
+                )
+            }
             val decodedString = decodeFromBase64Url(payload)
             return convertJsonToMap(String(decodedString, Charsets.UTF_8))
         }

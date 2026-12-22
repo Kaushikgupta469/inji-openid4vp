@@ -5,6 +5,8 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mosip.openID4VP.authorizationRequest.AuthorizationDcqlRequest
 import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.CLIENT_ID
+import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.DCQL_QUERY
+import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.PRESENTATION_DEFINITION
 import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.REQUEST
 import io.mosip.openID4VP.authorizationRequest.AuthorizationRequestFieldConstants.RESPONSE_URI
 import io.mosip.openID4VP.authorizationRequest.LdpVpFormatSupported
@@ -18,6 +20,7 @@ import io.mosip.openID4VP.constants.SignatureAlgorithm
 import io.mosip.openID4VP.constants.SpecVersion
 import io.mosip.openID4VP.constants.VPFormatType
 import io.mosip.openID4VP.exceptions.OpenID4VPExceptions
+import io.mosip.openID4VP.testData.presentationDefinitionMap
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.asn1.x509.BasicConstraints
 import org.bouncycastle.asn1.x509.Extension
@@ -506,6 +509,28 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
     }
 
     @Test
+    fun rejectsARequestByValueThatIsNotACompactJws() {
+        val signedRequest = signedRequestObject(createLeaf(sanDnsNames = listOf(dnsName), issuer = root), alg = "ES256")
+
+        assertRequestObjectRejected(".", "JWS header extraction failed: Invalid JWS: expected 3 parts but found 2")
+        assertRequestObjectRejected("..", "JWS header extraction failed: Invalid JWS: header part is missing")
+        assertRequestObjectRejected("$signedRequest.extra", "JWS header extraction failed: Invalid JWS: expected 3 parts but found 4")
+    }
+
+    @Test
+    fun rejectsADraft23StyleRequestWithPresentationDefinition() {
+        val leaf = createLeaf(sanDnsNames = listOf(dnsName), issuer = root)
+        val payload = requestObjectPayload() - DCQL_QUERY.value +
+                (PRESENTATION_DEFINITION.value to presentationDefinitionMap)
+
+        val exception = assertFailsWith<OpenID4VPExceptions.InvalidData> {
+            handleRequestByValue(signedRequestObject(leaf, alg = "ES256", payload = payload))
+        }
+
+        assertEquals("Spec version identification from request parameters failed", exception.message)
+    }
+
+    @Test
     fun rejectsUntrustedCertificateBeforeVerifyingTheRequestObjectSignature() {
         val untrusted = createLeaf(sanDnsNames = listOf(dnsName), issuer = createCa("C=IN,O=Other,CN=Other Root CA"))
         val otherKey = generateKeyPair().private
@@ -705,16 +730,18 @@ class X509SanDnsSchemeAuthorizationRequestHandlerTest {
         leaf: TestLeaf,
         alg: String,
         signingKey: PrivateKey = leaf.keyPair.private,
+        payload: Map<String, Any> = requestObjectPayload(),
     ): String {
         val header = mapOf(
             "typ" to X509HashTestData.REQUEST_OBJECT_TYPE,
             "alg" to alg,
             "x5c" to listOf(leaf.x5cEntry)
         )
-        val payload = X509HashTestData.requestObjectPayload(clientId).toMutableMap()
-            .apply { put(RESPONSE_URI.value, responseUri) }
         return X509HashTestData.signRequestObject(header, payload, signingKey)
     }
+
+    private fun requestObjectPayload(): Map<String, Any> =
+        X509HashTestData.requestObjectPayload(clientId) + (RESPONSE_URI.value to responseUri)
 
     private fun handleRequestByValue(request: String) = X509SanDnsSchemeAuthorizationRequestHandler(
         clientId = clientId,

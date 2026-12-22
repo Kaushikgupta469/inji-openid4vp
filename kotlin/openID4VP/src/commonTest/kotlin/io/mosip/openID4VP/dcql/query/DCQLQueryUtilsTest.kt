@@ -304,6 +304,16 @@ class `DCQLQueryUtilsTest` {
     }
 
     @Test
+    fun `should accept a null meta key that belongs to another format`() {
+        val meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL", "vct_values" to null)
+        val request = requestWithCredential(mapOf("id" to "mdl", "format" to "mso_mdoc", "meta" to meta))
+
+        val query = parseAndValidateDcqlQuery(request)[DCQL_QUERY.value] as DCQLQuery
+
+        assertEquals(meta, query.credentials.single().meta)
+    }
+
+    @Test
     fun `should_throw_invalid_request_when_doctype_value_is_null_in_map_request`() {
         val request = requestWithCredential(
             mapOf("id" to "mdl", "format" to "mso_mdoc", "meta" to mapOf("doctype_value" to null))

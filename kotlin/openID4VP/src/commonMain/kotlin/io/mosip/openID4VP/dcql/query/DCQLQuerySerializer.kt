@@ -118,7 +118,6 @@ private fun parseCredentialQuery(jsonObject: JsonObject): CredentialQuery {
     val metaObject = (jsonObject["meta"]
         ?: throw OpenID4VPExceptions.MissingInput(listOf("credential_query", "meta"), "", CREDENTIAL_QUERY_CLASS_NAME))
         .requireJsonObject(listOf("credential_query", "meta"), CREDENTIAL_QUERY_CLASS_NAME)
-    rejectNullRequiredMeta(metaObject.filterValues { v -> v == JsonNull }.keys)
     val meta = metaObject.toDynamicMap()
     val requireCryptographicHolderBinding = jsonObject.optionalBoolean(
         "require_cryptographic_holder_binding",

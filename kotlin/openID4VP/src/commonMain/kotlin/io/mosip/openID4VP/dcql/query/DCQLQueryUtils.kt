@@ -86,7 +86,6 @@ private fun parseCredentialQuery(map: Map<String, Any>): CredentialQuery {
             listOf("credential_query", "meta"), "map", CLASS_NAME
         )
     }
-    rejectNullRequiredMeta(metaRaw.filterValues { it == null }.keys.filterIsInstance<String>())
     val meta = normalizeMap(metaRaw, listOf("credential_query", "meta"))
     val requireCryptographicHolderBinding =
         map["require_cryptographic_holder_binding"] as? Boolean ?: true

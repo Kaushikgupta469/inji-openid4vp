@@ -353,6 +353,23 @@ fun `validateAndParseRequestFields should succeed with IAR and IAE response mode
 }
 
     @Test
+    fun `should reject a client_id with no value after the redirect_uri prefix`() {
+        listOf("direct_post", "iar-post").forEach { responseMode ->
+            val params = authorizationRequestParameters.toMutableMap()
+            params[CLIENT_ID.value] = "redirect_uri:"
+            params[RESPONSE_MODE.value] = responseMode
+
+            val exception = assertFailsWith<OpenID4VPExceptions.InvalidData>(responseMode) { createHandler(params).handle() }
+
+            assertOpenId4VPException(
+                exception,
+                "client_id must be redirect_uri:<redirect URI of the Verifier>",
+                "invalid_request"
+            )
+        }
+    }
+
+    @Test
     fun `validateClientAuthenticity rejects an unsupported response mode`() {
         val modifiedParams = authorizationRequestParameters.toMutableMap()
         modifiedParams[RESPONSE_MODE.value] = "unsupported_mode"

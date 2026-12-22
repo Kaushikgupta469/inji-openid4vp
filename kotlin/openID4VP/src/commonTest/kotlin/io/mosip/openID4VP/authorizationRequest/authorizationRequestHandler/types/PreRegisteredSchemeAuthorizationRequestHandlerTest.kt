@@ -402,7 +402,97 @@ class PreRegisteredSchemeAuthorizationRequestHandlerTest {
             handlerFor("test-client").extractPublicKey(SignatureAlgorithm.ES256, mapOf("kid" to "ec-kid"))
         }
 
-        assertTrue(ex.message.contains("Public key extraction failed - Curve - P-384 is not supported. Supported: P-256"))
+        assertTrue(ex.message.contains("Public key extraction failed - key with kid: ec-kid is not a signing key for algorithm: ES256"))
+    }
+
+    @Test
+    fun `should throw error when the key selected by kid is an encryption key`() {
+        authorizationRequestParameters[CLIENT_ID.value] = "test-client"
+        val encryptionKey = generateP256PublicKey().toP256Jwk(kid = "ec-kid", use = "enc").copy(alg = "ECDH-ES")
+        every { resolveJwksFromUri(any(), any()) } returns Jwks(listOf(encryptionKey))
+
+        val ex = assertFailsWith<OpenID4VPExceptions.PublicKeyResolutionFailed> {
+            handlerFor("test-client").extractPublicKey(SignatureAlgorithm.ES256, mapOf("kid" to "ec-kid"))
+        }
+
+        assertTrue(ex.message.contains("Public key extraction failed - key with kid: ec-kid is not a signing key for algorithm: ES256"))
+        assertEquals(OpenID4VPErrorCodes.INVALID_REQUEST_OBJECT, ex.errorCode)
+    }
+
+    @Test
+    fun `should throw error when the alg of the key selected by kid does not match the request`() {
+        authorizationRequestParameters[CLIENT_ID.value] = "test-client"
+        val keyAgreementKey = generateP256PublicKey().toP256Jwk(kid = "ec-kid").copy(alg = "ECDH-ES")
+        every { resolveJwksFromUri(any(), any()) } returns Jwks(listOf(keyAgreementKey))
+
+        val ex = assertFailsWith<OpenID4VPExceptions.PublicKeyResolutionFailed> {
+            handlerFor("test-client").extractPublicKey(SignatureAlgorithm.ES256, mapOf("kid" to "ec-kid"))
+        }
+
+        assertTrue(ex.message.contains("Public key extraction failed - key with kid: ec-kid is not a signing key for algorithm: ES256"))
+    }
+
+    @Test
+    fun `should throw error when the Ed25519 key selected by kid is an encryption key`() {
+        authorizationRequestParameters[CLIENT_ID.value] = "test-client"
+        every { resolveJwksFromUri(any(), any()) } returns Jwks(listOf(buildTestJwk(kid = "ed-kid", use = "enc")))
+
+        val ex = assertFailsWith<OpenID4VPExceptions.PublicKeyResolutionFailed> {
+            handlerFor("test-client").extractPublicKey(SignatureAlgorithm.EdDSA, mapOf("kid" to "ed-kid"))
+        }
+
+        assertTrue(ex.message.contains("Public key extraction failed - key with kid: ed-kid is not a signing key for algorithm: EdDSA"))
+    }
+
+    @Test
+    fun `should throw error when the key type selected by kid does not support the request algorithm`() {
+        authorizationRequestParameters[CLIENT_ID.value] = "test-client"
+        val ed25519KeyWithEs256Alg = buildTestJwk(kid = "ed-kid", alg = "ES256")
+        every { resolveJwksFromUri(any(), any()) } returns Jwks(listOf(ed25519KeyWithEs256Alg))
+
+        val ex = assertFailsWith<OpenID4VPExceptions.PublicKeyResolutionFailed> {
+            handlerFor("test-client").extractPublicKey(SignatureAlgorithm.ES256, mapOf("kid" to "ed-kid"))
+        }
+
+        assertTrue(ex.message.contains("Public key extraction failed - key with kid: ed-kid is not a signing key for algorithm: ES256"))
+    }
+
+    @Test
+    fun `should throw error when the key selected by kid has no use`() {
+        authorizationRequestParameters[CLIENT_ID.value] = "test-client"
+        val keyWithoutUse = generateP256PublicKey().toP256Jwk(kid = "ec-kid").copy(use = null)
+        every { resolveJwksFromUri(any(), any()) } returns Jwks(listOf(keyWithoutUse))
+
+        val ex = assertFailsWith<OpenID4VPExceptions.PublicKeyResolutionFailed> {
+            handlerFor("test-client").extractPublicKey(SignatureAlgorithm.ES256, mapOf("kid" to "ec-kid"))
+        }
+
+        assertTrue(ex.message.contains("Public key extraction failed - key with kid: ec-kid is not a signing key for algorithm: ES256"))
+    }
+
+    @Test
+    fun `should throw error when the key selected by kid has no alg`() {
+        authorizationRequestParameters[CLIENT_ID.value] = "test-client"
+        val keyWithoutAlg = generateP256PublicKey().toP256Jwk(kid = "ec-kid").copy(alg = null)
+        every { resolveJwksFromUri(any(), any()) } returns Jwks(listOf(keyWithoutAlg))
+
+        val ex = assertFailsWith<OpenID4VPExceptions.PublicKeyResolutionFailed> {
+            handlerFor("test-client").extractPublicKey(SignatureAlgorithm.ES256, mapOf("kid" to "ec-kid"))
+        }
+
+        assertTrue(ex.message.contains("Public key extraction failed - key with kid: ec-kid is not a signing key for algorithm: ES256"))
+    }
+
+    @Test
+    fun `should extract the P-256 key selected by kid when its use is sig and alg is ES256`() {
+        val p256PublicKey = generateP256PublicKey()
+        authorizationRequestParameters[CLIENT_ID.value] = "test-client"
+        every { resolveJwksFromUri(any(), any()) } returns Jwks(listOf(p256PublicKey.toP256Jwk(kid = "ec-kid")))
+
+        val publicKey = handlerFor("test-client").extractPublicKey(SignatureAlgorithm.ES256, mapOf("kid" to "ec-kid"))
+
+        assertIs<ECPublicKey>(publicKey)
+        assertEquals(p256PublicKey.w, publicKey.w)
     }
 
     @Test
@@ -555,7 +645,7 @@ class PreRegisteredSchemeAuthorizationRequestHandlerTest {
         val ex = assertFailsWith<OpenID4VPExceptions.PublicKeyResolutionFailed> {
             handler.extractPublicKey(SignatureAlgorithm.EdDSA, mapOf("kid" to "test-kid"))
         }
-        assertTrue(ex.message.contains("Public key extraction failed - Curve - XYZ is not supported. Supported: Ed25519"))
+        assertTrue(ex.message.contains("Public key extraction failed - key with kid: test-kid is not a signing key for algorithm: EdDSA"))
     }
 
     @Test

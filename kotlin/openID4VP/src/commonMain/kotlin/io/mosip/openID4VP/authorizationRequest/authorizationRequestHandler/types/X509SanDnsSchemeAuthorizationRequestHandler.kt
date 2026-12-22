@@ -81,6 +81,8 @@ class X509SanDnsSchemeAuthorizationRequestHandler(
 
     override fun clientIdPrefix(): String = ClientIdPrefix.X509_SAN_DNS.value
 
+    override fun confirmSpecVersionIdentifiedFromRequest(): Boolean = specVersion == SpecVersion.V1
+
     override fun getWalletMetadata(walletConfig: WalletConfig): Map<String, Any> {
         validateRequestObjectSigningAlgSupported(walletConfig)
         return walletConfig.toWalletMetadata(specVersion)

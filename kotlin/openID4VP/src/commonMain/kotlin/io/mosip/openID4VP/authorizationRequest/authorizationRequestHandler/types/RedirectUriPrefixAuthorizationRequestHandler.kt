@@ -42,6 +42,15 @@ class RedirectUriPrefixAuthorizationRequestHandler(
 
     private val logger = Logger.getLogger(className)
 
+    override fun validateClientId() {
+        if (clientId.removePrefix("${ClientIdPrefix.REDIRECT_URI.value}:").isEmpty()) {
+            throw OpenID4VPExceptions.InvalidData(
+                "client_id must be ${ClientIdPrefix.REDIRECT_URI.value}:<redirect URI of the Verifier>",
+                className
+            )
+        }
+    }
+
     override fun isSignedRequestSupported(): Boolean {
         return false
     }

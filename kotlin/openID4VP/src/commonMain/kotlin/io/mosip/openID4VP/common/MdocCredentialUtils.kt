@@ -137,13 +137,13 @@ internal object MdocCredentialUtils {
                 ?: throw InvalidData("crv missing for alg inference", className)
 
             val crv = when (crvItem) {
-                is UnsignedInteger -> crvItem.value.toInt()
+                is UnsignedInteger -> crvItem.value
                 else -> throw InvalidData("Invalid crv type", className)
             }
 
             when (crv) {
-                1 -> "ES256"   // P-256
-                6 -> "EdDSA"   // Ed25519
+                1.toBigInteger() -> "ES256"   // P-256
+                6.toBigInteger(), 7.toBigInteger() -> "EdDSA"   // Ed25519, Ed448
                 else -> throw InvalidData("Unsupported crv $crv", className)
             }
         }

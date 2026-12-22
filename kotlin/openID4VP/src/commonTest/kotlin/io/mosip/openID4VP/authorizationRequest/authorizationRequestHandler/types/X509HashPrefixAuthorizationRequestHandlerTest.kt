@@ -248,6 +248,16 @@ class X509HashPrefixAuthorizationRequestHandlerTest {
     }
 
     @Test
+    fun `should reject a request by value that is not a compact JWS`() {
+        assertRequestObjectRejected(".", "JWS header extraction failed: Invalid JWS: expected 3 parts but found 2")
+        assertRequestObjectRejected("..", "JWS header extraction failed: Invalid JWS: header part is missing")
+        assertRequestObjectRejected(
+            "${signedRequestObject()}.extra",
+            "JWS header extraction failed: Invalid JWS: expected 3 parts but found 4"
+        )
+    }
+
+    @Test
     fun `should reject the request when x5c is missing or empty`() {
         val headerWithoutX5c = X509HashTestData.requestObjectHeader(verifier) - "x5c"
         val headerWithEmptyX5c = X509HashTestData.requestObjectHeader(verifier) + ("x5c" to emptyList<String>())

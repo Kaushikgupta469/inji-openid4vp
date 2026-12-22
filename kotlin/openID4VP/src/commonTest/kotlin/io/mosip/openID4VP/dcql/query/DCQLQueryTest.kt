@@ -862,6 +862,32 @@ class DCQLQueryTest {
     }
 
     @Test
+    fun `decodes a query it serialized with a null meta key that belongs to another format`() {
+        val query = DCQLQuery(
+            listOf(
+                CredentialQuery(
+                    id = "mdl",
+                    format = "mso_mdoc",
+                    meta = mapOf("doctype_value" to "org.iso.18013.5.1.mDL", "vct_values" to null)
+                )
+            )
+        )
+
+        assertEquals(query, decode(Json.encodeToString(DCQLQuery.serializer(), query)))
+    }
+
+    @Test
+    fun `rejects a null value for the meta key its format requires`() {
+        listOf("mso_mdoc" to "doctype_value", "dc+sd-jwt" to "vct_values", "ldp_vc" to "type_values")
+            .forEach { (format, metaKey) ->
+                val exception = assertFailsWith<OpenID4VPExceptions.InvalidData>(format) {
+                    decode(credential("""{"id":"c1","format":"$format","meta":{"$metaKey":null}}"""))
+                }
+                assertTrue(exception.message.startsWith("meta.$metaKey must be a non-empty"), exception.message)
+            }
+    }
+
+    @Test
     fun `decodes meta values of every json primitive type`() {
         val query = decode(
             credential(

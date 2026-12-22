@@ -102,6 +102,33 @@ class JWSHandlerTest {
         assertTrue(ed25519KeyWithES256.message.contains("An unexpected exception occurred during verification"))
         assertTrue(ecKeyWithEdDSA.message.contains("An unexpected exception occurred during verification"))
     }
+
+    @Test
+    fun `extractDataJsonFromJws should reject a JWS that does not have three parts`() {
+        mapOf("" to 1, "e30" to 1, "." to 2, "e30.e30" to 2, "e30.e30.e30.e30" to 4, "e30..e30.e30" to 4)
+            .forEach { (jws, partCount) ->
+                listOf(JWSHandler.JwsPart.HEADER, JWSHandler.JwsPart.PAYLOAD).forEach { part ->
+                    val exception = assertFailsWith<OpenID4VPExceptions.InvalidData>(jws) {
+                        JWSHandler.extractDataJsonFromJws(jws, part)
+                    }
+                    assertEquals("Invalid JWS: expected 3 parts but found $partCount", exception.message)
+                }
+            }
+    }
+
+    @Test
+    fun `extractDataJsonFromJws should reject a JWS whose requested part is empty`() {
+        listOf(
+            Triple("..", JWSHandler.JwsPart.HEADER, "header"),
+            Triple(".e30.e30", JWSHandler.JwsPart.HEADER, "header"),
+            Triple("e30..e30", JWSHandler.JwsPart.PAYLOAD, "payload")
+        ).forEach { (jws, part, partName) ->
+            val exception = assertFailsWith<OpenID4VPExceptions.InvalidData>(jws) {
+                JWSHandler.extractDataJsonFromJws(jws, part)
+            }
+            assertEquals("Invalid JWS: $partName part is missing", exception.message)
+        }
+    }
 }
 
 fun createMockJws(): String {
